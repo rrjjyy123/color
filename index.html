@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 색감 분류기 - 내 감정은 따뜻할까, 차가울까?</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: white;
+        }
+
+        .container {
+            max-width: 800px;
+            width: 100%;
+            text-align: center;
+        }
+
+        .header {
+            margin-bottom: 30px;
+        }
+
+        .title {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .subtitle {
+            font-size: 1.2rem;
+            opacity: 0.9;
+            margin-bottom: 20px;
+        }
+
+        .main-content {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .webcam-container {
+            position: relative;
+            display: inline-block;
+            margin-bottom: 30px;
+        }
+
+        #webcam {
+            border-radius: 15px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            max-width: 100%;
+            height: auto;
+        }
+
+        .start-button {
+            background: linear-gradient(45deg, #ff6b6b, #ffa726);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.3rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(255,107,107,0.4);
+            margin-bottom: 20px;
+        }
+
+        .start-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(255,107,107,0.6);
+        }
+
+        .start-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .results-container {
+            margin-top: 30px;
+            display: none;
+        }
+
+        .result-item {
+            background: rgba(255,255,255,0.15);
+            border-radius: 15px;
+            padding: 20px;
+            margin: 15px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        .result-item.warm {
+            border-left: 5px solid #ff6b6b;
+            background: linear-gradient(90deg, rgba(255,107,107,0.2), rgba(255,255,255,0.1));
+        }
+
+        .result-item.cool {
+            border-left: 5px solid #4ecdc4;
+            background: linear-gradient(90deg, rgba(78,205,196,0.2), rgba(255,255,255,0.1));
+        }
+
+        .result-label {
+            font-size: 1.3rem;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .result-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .emoji {
+            font-size: 1.5rem;
+        }
+
+        .loading {
+            display: none;
+            margin: 20px 0;
+        }
+
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255,255,255,0.3);
+            border-top: 4px solid white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .status-message {
+            margin: 15px 0;
+            padding: 10px;
+            border-radius: 10px;
+            font-weight: bold;
+        }
+
+        .status-success {
+            background: rgba(76, 175, 80, 0.2);
+            color: #4caf50;
+        }
+
+        .status-error {
+            background: rgba(244, 67, 54, 0.2);
+            color: #f44336;
+        }
+
+        .instructions {
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 20px;
+            text-align: left;
+        }
+
+        .instructions h3 {
+            margin-bottom: 15px;
+            color: #ffa726;
+        }
+
+        .instructions ul {
+            list-style: none;
+            padding-left: 0;
+        }
+
+        .instructions li {
+            margin: 8px 0;
+            padding-left: 25px;
+            position: relative;
+        }
+
+        .instructions li:before {
+            content: "✨";
+            position: absolute;
+            left: 0;
+        }
+
+        @media (max-width: 768px) {
+            .title {
+                font-size: 2rem;
+            }
+            
+            .subtitle {
+                font-size: 1rem;
+            }
+            
+            .main-content {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .start-button {
+                padding: 12px 30px;
+                font-size: 1.1rem;
+            }
+            
+            .result-item {
+                flex-direction: column;
+                gap: 10px;
+                text-align: center;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .title {
+                font-size: 1.5rem;
+            }
+            
+            body {
+                padding: 10px;
+            }
+            
+            .main-content {
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1 class="title">🎨 AI 색감 분류기</h1>
+            <p class="subtitle">내 감정은 따뜻할까, 차가울까?</p>
+        </div>
+
+        <div class="main-content">
+            <button id="startButton" class="start-button">🚀 시작하기</button>
+            
+            <div class="loading" id="loading">
+                <div class="loading-spinner"></div>
+                <p>AI 모델을 불러오는 중...</p>
+            </div>
+
+            <div id="statusMessage" class="status-message" style="display: none;"></div>
+
+            <div class="webcam-container">
+                <div id="webcam-container"></div>
+            </div>
+
+            <div class="results-container" id="resultsContainer">
+                <h3>🔍 실시간 분석 결과</h3>
+                <div class="result-item warm" id="warmResult">
+                    <div class="result-label">
+                        <span class="emoji">🔥</span>
+                        <span>따뜻한 느낌</span>
+                    </div>
+                    <div class="result-value" id="warmValue">0.00</div>
+                </div>
+                <div class="result-item cool" id="coolResult">
+                    <div class="result-label">
+                        <span class="emoji">❄️</span>
+                        <span>차가운 느낌</span>
+                    </div>
+                    <div class="result-value" id="coolValue">0.00</div>
+                </div>
+            </div>
+
+            <div class="instructions">
+                <h3>📋 사용 방법</h3>
+                <ul>
+                    <li>시작하기 버튼을 클릭하여 카메라를 활성화하세요</li>
+                    <li>미술 작품이나 색상이 있는 물체를 카메라에 비춰보세요</li>
+                    <li>AI가 실시간으로 색감의 온도를 분석합니다</li>
+                    <li>따뜻한 색(빨강, 주황, 노랑)과 차가운 색(파랑, 초록, 보라)을 비교해보세요</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Teachable Machine 모델 URL
+        const URL = "https://teachablemachine.withgoogle.com/models/yg3bvOlNP/";
+
+        let model, webcam, labelContainer, maxPredictions;
+        let isRunning = false;
+
+        // DOM 요소들
+        const startButton = document.getElementById('startButton');
+        const loading = document.getElementById('loading');
+        const statusMessage = document.getElementById('statusMessage');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const warmValue = document.getElementById('warmValue');
+        const coolValue = document.getElementById('coolValue');
+
+        // 상태 메시지 표시 함수
+        function showStatus(message, type = 'success') {
+            statusMessage.textContent = message;
+            statusMessage.className = `status-message status-${type}`;
+            statusMessage.style.display = 'block';
+            
+            setTimeout(() => {
+                statusMessage.style.display = 'none';
+            }, 3000);
+        }
+
+        // 시작 버튼 클릭 이벤트
+        startButton.addEventListener('click', async () => {
+            if (isRunning) {
+                await stop();
+            } else {
+                await init();
+            }
+        });
+
+        // 초기화 함수
+        async function init() {
+            try {
+                startButton.disabled = true;
+                loading.style.display = 'block';
+                
+                // 모델 로드
+                const modelURL = URL + "model.json";
+                const metadataURL = URL + "metadata.json";
+
+                showStatus("AI 모델을 불러오는 중...", 'success');
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+
+                // 웹캠 설정
+                showStatus("카메라를 준비하는 중...", 'success');
+                const flip = true;
+                webcam = new tmImage.Webcam(200, 200, flip);
+                await webcam.setup();
+                await webcam.play();
+                
+                window.requestAnimationFrame(loop);
+
+                // 웹캠을 DOM에 추가
+                document.getElementById("webcam-container").appendChild(webcam.canvas);
+                
+                // UI 업데이트
+                loading.style.display = 'none';
+                resultsContainer.style.display = 'block';
+                startButton.textContent = '⏹️ 중지하기';
+                startButton.disabled = false;
+                isRunning = true;
+
+                showStatus("분석이 시작되었습니다! 🎉", 'success');
+
+            } catch (error) {
+                console.error('초기화 오류:', error);
+                showStatus("오류가 발생했습니다. 카메라 권한을 확인해주세요.", 'error');
+                loading.style.display = 'none';
+                startButton.disabled = false;
+            }
+        }
+
+        // 중지 함수
+        async function stop() {
+            if (webcam) {
+                webcam.stop();
+                document.getElementById("webcam-container").innerHTML = '';
+            }
+            
+            resultsContainer.style.display = 'none';
+            startButton.textContent = '🚀 시작하기';
+            isRunning = false;
+            
+            showStatus("분석이 중지되었습니다.", 'success');
+        }
+
+        // 예측 루프
+        async function loop() {
+            if (isRunning && webcam) {
+                webcam.update();
+                await predict();
+                window.requestAnimationFrame(loop);
+            }
+        }
+
+        // 예측 함수
+        async function predict() {
+            try {
+                const prediction = await model.predict(webcam.canvas);
+                
+                // 결과 업데이트 (클래스 이름에 따라 매핑)
+                for (let i = 0; i < maxPredictions; i++) {
+                    const className = prediction[i].className.toLowerCase();
+                    const probability = (prediction[i].probability * 100).toFixed(2);
+                    
+                    if (className.includes('warm') || className.includes('따뜻') || className === 'Class 1') {
+                        warmValue.textContent = probability + '%';
+                    } else if (className.includes('cool') || className.includes('차가') || className === 'Class 2') {
+                        coolValue.textContent = probability + '%';
+                    }
+                }
+
+                // 만약 클래스 이름이 예상과 다르다면 순서대로 매핑
+                if (maxPredictions >= 2) {
+                    warmValue.textContent = (prediction[0].probability * 100).toFixed(2) + '%';
+                    coolValue.textContent = (prediction[1].probability * 100).toFixed(2) + '%';
+                }
+
+            } catch (error) {
+                console.error('예측 오류:', error);
+            }
+        }
+
+        // 페이지 언로드 시 웹캠 정리
+        window.addEventListener('beforeunload', () => {
+            if (webcam) {
+                webcam.stop();
+            }
+        });
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9672a2f36307d1e2',t:'MTc1Mzg1NTIzNS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
